@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ChronoCell annotation</title>
+<link rel="stylesheet" href="style.css?v=1.4.1">
+</head>
+<body>
+<header id="top" hidden>
+  <h1 id="ttl">ChronoCell</h1>
+  <span class="who" id="who"></span>
+  <div id="prog"><div class="bar"><i style="width:0"></i></div><span id="progt"></span></div>
+  <span id="sync"></span>
+  <button class="tb" type="button" data-top="guide">Guide</button>
+  <button class="tb" type="button" data-top="practice" id="pracbtn" title="Redo the practice items: they show how your answer compares with ours">Practice</button>
+  <button class="tb" type="button" data-top="list">Items</button>
+  <button class="tb" type="button" data-top="download">Download backup</button>
+  <button class="tb" type="button" data-top="load">Load backup</button>
+  <input type="file" id="loadfile" accept=".json,application/json" hidden>
+</header>
+<main id="app"><div class="page"><div class="card">Loading…</div></div></main>
+<script src="config.js?v=1.4.1"></script>
+<script src="guides.js?v=1.4.1"></script>
+<script src="app.js?v=1.4.1"></script>
+</body>
+</html>
