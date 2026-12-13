@@ -2,7 +2,7 @@
 window.CC_CONFIG = {
   // Optional: a Google Apps Script web-app URL (see apps_script.gs) that receives every saved item automatically.
   // Leave "" to keep answers only in the browser + the "Download backup" file.
-  SUBMIT_URL: "",
+  SUBMIT_URL: "https://script.google.com/macros/s/AKfycbzu8oQzPeBMYBN-BsLO6AciMn1a90_qavR-BrLu0-Oz3PioB0narU_S9nriU2XkCrOn/exec",
   // Where raters send their backup file (shown on the finish screen).
   CONTACT: "the study lead",
   studies: [
