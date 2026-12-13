@@ -3,7 +3,7 @@
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.4.1";
+const APP_VERSION = "1.4.2";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -618,7 +618,7 @@ function boot() {
   const study = (P.get("study") || "").toLowerCase(), rater = (P.get("rater") || "").replace(/[^\w-]/g, "");
   if (!study || !rater) return landing();
   if (!/^[a-z0-9]+$/.test(study)) return landing("Unknown study in the link.");
-  const sc = document.createElement("script"); sc.src = `data/${study}.js`;
+  const sc = document.createElement("script"); sc.src = `data/${study}.js?v=${APP_VERSION}`;
   sc.onerror = () => landing("Could not load the data for this study. Check the link.");
   sc.onload = () => {
     D = (window.STUDY_DATA || {})[study]; if (!D) return landing("Could not load the data for this study.");
