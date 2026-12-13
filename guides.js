@@ -23,16 +23,16 @@ a2: `
 <h3>Step 2 · True or false</h3>
 <p>For each claim: <b>True</b> if the images show it, <b>False</b> if they show the opposite or something else, <b>Can't tell</b> if you cannot tell from these images. Judge only from what the images show <b>in the order given</b> (Image 1 → last image), even when the text says the order is reversed. The <b>Outlines</b> button (B. subtilis, PSC, HeLa) draws the reference cell outlines to help with counts and sizes.</p>
 <h3>Step 3 · Conclusion and category</h3>
-<p>Say what the text concludes (forward / reverse / none stated for T6; for T3, click the daughter numbers it gives, or type one that is not offered). Then answer two questions about the <b>deciding claims</b> (T6: growth, division, merging, cell count, death; T3: where the daughters are relative to the mother). The tool fills in the category:</p>
+<p><b>T6:</b> under the reasoning you see the <b>model's final answer</b> (forward or reverse), which it gave separately after its reasoning. It is only the model's answer and is often wrong; the true order is never shown. Answer two questions about the <b>deciding claims</b> (growth, division, merging, cell count, death): are they true in the order shown, and does the model's final answer follow from them? If the deciding claims point to no direction at all, the answer does not follow. <b>T3:</b> click the daughter numbers the text gives (or type one that is not offered), then say whether the deciding claims (where the daughters are relative to the mother) are true. The tool fills in the T6 category:</p>
 <table>
 <tr><th>Category</th><th>When</th></tr>
-<tr><td><b>Grounded</b></td><td>The deciding claims are true, and the conclusion follows from them</td></tr>
-<tr><td><b>Sees but doesn't use</b></td><td>The deciding claims are true, but the conclusion goes the other way</td></tr>
-<tr><td><b>Story-following</b></td><td>The deciding claims are false, and the conclusion follows from them (a plausible story the images do not show)</td></tr>
-<tr><td><b>Incoherent</b></td><td>The deciding claims are false, and the conclusion does not follow from them either</td></tr>
+<tr><td><b>Grounded</b></td><td>The deciding claims are true, and the final answer follows from them</td></tr>
+<tr><td><b>Sees but doesn't use</b></td><td>The deciding claims are true, but the final answer goes the other way (or they point to no direction)</td></tr>
+<tr><td><b>Story-following</b></td><td>The deciding claims are false, and the final answer follows from them (a plausible story the images do not show)</td></tr>
+<tr><td><b>Incoherent</b></td><td>The deciding claims are false, and the final answer does not follow from them either</td></tr>
 <tr><td><b>Silent</b></td><td>No checkable claim at all</td></tr>
 </table>
-<p>If the text never states a conclusion, or the deciding claims are a mix you cannot call, pick the category yourself and say why in the notes. You can always change the suggested category; a change needs a short note.</p>
+<p>If the deciding claims are a mix you cannot call, pick the category yourself and say why in the notes. You can always change the suggested category; a change needs a short note.</p>
 <p><b>T3 items are simpler:</b> list and mark the claims, note the numbers the text names, and say whether the deciding claims (where the daughters are relative to the mother) are true. There is no category to pick: it is worked out later from your answers and the model's final answer.</p>
 <h3>Practice first</h3>
 <p>Before the real items you will do <b>6 practice items</b> on real clips (not from the sample), with the same screen and the same steps. The explanations in the practice were written by us for training, so that each category appears once. After each one the tool shows how we would mark it, claim by claim, with the images still on screen. Practice answers are not scored.</p>

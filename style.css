@@ -152,3 +152,5 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px}
 .opt.num{min-width:3em;justify-content:center;font-variant-numeric:tabular-nums}
 .numin{width:9em;margin-left:6px}
 .expl{cursor:text}
+/* v1.5.0: the model's final answer (T6) */
+.finalans{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:8px;background:rgba(127,127,127,.08);font-size:15px}

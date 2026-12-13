@@ -3,7 +3,7 @@
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.4.2";
+const APP_VERSION = "1.5.0";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -71,8 +71,9 @@ function missing(step) {
     const cl = a.claims || [];
     if (!a.silent && !cl.length) out.push("add at least one claim, or tick 'no checkable claims'");
     if (cl.some(x => !x.v)) out.push("mark every claim True / False / Can't tell");
-    if (!a.silent && !a.concl) out.push("say what the text concludes");
+    if (!a.silent && it.task === "T3" && !a.concl) out.push("say which numbers the text gives");
     if (it.task === "T3") { if (!a.silent && !a.q1) out.push("say whether the deciding claims are true"); }
+    else if (!a.silent && !a.q2) out.push("say whether the model's final answer follows from the deciding claims");
     else if (!a2Final(a, it)) out.push("choose the category");
     if (a.override && !(a.note || "").trim()) out.push("add a note saying why you chose the category yourself");
     return out;
@@ -382,6 +383,11 @@ function t3Concl(it, a, b) {
     <div class="opts">${[...nums, ...extra].map(chip).join("")}${b("concl", "none", "None stated", a.concl)}</div>
     <label style="font-size:13px;color:var(--muted)">Not in the list? Type it: <input type="text" class="numin" data-f="answer.concl_nums" value="${esc(a.concl_nums || "")}" placeholder="e.g. 12, 40"></label>`;
 }
+// T6: the model's final answer, given separately after its reasoning (shown since l85; the true order stays hidden)
+function finalBox(it) {
+  const f = {forward: "Forward (Image 1 is the earliest)", reverse: "Reverse (Image 1 is the latest)"}[it.final] || "–";
+  return `<div class="finalans"><span class="muted">Model's final answer, given separately after its reasoning:</span> <b>${esc(f)}</b><br><span class="hint">This is only what the model answered. It may be wrong; the true order is not shown.</span></div>`;
+}
 function panelA2(s, it) {
   const a = phRec(s.id, "answer"), cl = a.claims || [], cat = a2Category(a, it), fin = a2Final(a, it), t3 = it.task === "T3";
   const text = it.explanation;
@@ -401,9 +407,9 @@ function panelA2(s, it) {
     <div class="expl${EXPL_FULL ? " full" : ""}" id="expl">${html}</div>
     <label class="chk"><input type="checkbox" data-silent ${a.silent ? "checked" : ""} ${cl.length ? "disabled" : ""}> No checkable claims at all (Silent)</label>
     ${a.silent ? "" : `<h3>Claims · true or false in the order shown</h3>${claims}
-    <h3>What does the text conclude?</h3>${concl}
+    ${t3 ? `<h3>What does the text conclude?</h3>${concl}` : finalBox(it)}
     <h3>The deciding claims${t3 ? " (where the daughters are relative to the mother)" : ""} are…</h3><div class="opts">${b("q1", "true", "True", a.q1)}${b("q1", "false", "False", a.q1)}${b("q1", "mixed", "A mix / can't tell", a.q1)}</div>
-    ${t3 ? "" : `<h3>Does the conclusion follow from them?</h3><div class="opts">${b("q2", "yes", "Yes", a.q2)}${b("q2", "no", "No, it goes the other way", a.q2)}${b("q2", "none", "No conclusion stated", a.q2)}</div>`}`}
+    ${t3 ? "" : `<h3>Does the model's final answer follow from the deciding claims?</h3><div class="opts">${b("q2", "yes", "Yes", a.q2)}${b("q2", "no", "No: they point the other way, or to no direction", a.q2)}</div>`}`}
     ${t3 ? `<p class="hint">For T3 items there is no category to pick: it is worked out later from your answers and the model's final answer, which is hidden from you.</p><label style="font-size:13px;color:var(--muted)">Notes (optional)<textarea data-f="answer.note">${esc(a.note || "")}</textarea></label>` : `<h3>Category</h3><div class="cat">${fin ? esc(fin) : "—"}${a.override && cat && a.override !== cat ? ` <span class="muted" style="font-size:12px;font-weight:400">(suggested: ${esc(cat)})</span>` : ""}</div>
     <label style="font-size:13px;color:var(--muted)">${cat ? "Change it if you disagree:" : "Choose it yourself (the answers above do not decide it):"}
       <select data-override><option value="">${cat ? "Keep " + esc(cat) : "— choose —"}</option>${cats.map(c => `<option ${a.override === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
@@ -478,13 +484,13 @@ function panelA2Feedback(s, it) {
   const yourCat = it.task === "T3" ? null : a2Final(a, it);
   const keyCat = K.category.split(" (")[0];
   const conclTxt = it.task === "T6" ? ({forward: "Forward", reverse: "Reverse", none: "None stated"}[a.concl] || "–") : (a.concl === "none" ? "None stated" : (a.concl_nums || "–"));
-  const q1T = {true: "True", false: "False", mixed: "A mix / can't tell"}, q2T = {yes: "Yes", no: "No, it goes the other way", none: "No conclusion stated"};
+  const q1T = {true: "True", false: "False", mixed: "A mix / can't tell"}, q2T = {yes: "Yes", no: "No", none: "No conclusion stated"};
   const line = (l, yours, ours, ok) => `<tr><td>${l}</td><td>${esc(yours)}</td><td><b>${esc(ours)}</b></td><td>${ok ? "✓" : "✗"}</td></tr>`;
   let tab = `<table class="fbt"><tr><th></th><th>You</th><th>Us</th><th></th></tr>`;
   if (K.category !== "Silent") {
-    tab += line("Conclusion", conclTxt, it.task === "T6" ? {forward: "Forward", reverse: "Reverse"}[K.concl] : K.concl, it.task === "T6" ? a.concl === K.concl : JSON.stringify(numsOf(a.concl_nums)) === JSON.stringify(numsOf(K.concl)));
+    if (it.task === "T3") tab += line("Conclusion", conclTxt, it.task === "T6" ? {forward: "Forward", reverse: "Reverse"}[K.concl] : K.concl, it.task === "T6" ? a.concl === K.concl : JSON.stringify(numsOf(a.concl_nums)) === JSON.stringify(numsOf(K.concl)));
     tab += line("Deciding claims", q1T[a.q1] || (a.silent ? "(Silent)" : "–"), q1T[K.q1], a.q1 === K.q1);
-    if (it.task === "T6") tab += line("Conclusion follows?", q2T[a.q2] || (a.silent ? "(Silent)" : "–"), q2T[K.q2], a.q2 === K.q2);
+    if (it.task === "T6") tab += line("Final answer follows?", q2T[a.q2] || (a.silent ? "(Silent)" : "–"), q2T[K.q2], a.q2 === K.q2);
   } else tab += line("No checkable claims", a.silent ? "ticked" : "not ticked", "ticked", !!a.silent);
   if (it.task === "T6") tab += line("Category", yourCat || "–", K.category, yourCat === keyCat);
   tab += `</table>`;
@@ -627,6 +633,16 @@ function boot() {
     try { ST = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { ST = null; }
     if (!ST) { ST = {app: APP_VERSION, study, rater, created: new Date().toISOString(), screen: "intro", seq: buildSeq(rater), pos: 0, maxPos: 0, ans: {}, pseq: buildPractice(), ppos: 0, pans: {}, events: []}; logEv("created", {ua: navigator.userAgent}); }
     if ((ST.pseq || []).some(x => x.ph === "quiz")) { ST.pseq = buildPractice(); ST.ppos = 0; ST.pans = {}; if (ST.screen === "practice") ST.screen = "intro"; logEv("practice_upgraded"); }   // saved before v1.1
+    if (D.study === "a2" && !ST.formV85) {   // l85 form change: keep every answer; re-ask "follows" only where the old question meant something else
+      const redo = [];
+      for (const A of [ST.ans || {}, ST.pans || {}]) for (const id in A) {
+        const it = ITEM[id], a = A[id] && A[id].answer; if (!it || it.task !== "T6" || !a || a.silent || !a.q2) continue;
+        if (a.concl && a.concl === it.final && a.q2 !== "none") continue;          // the text concluded what the model answered: same question
+        a.q2_v1 = a.q2; a.concl_v1 = a.concl; delete a.q2; a.complete = false; if (A === ST.ans) redo.push(id);
+      }
+      ST.formV85 = new Date().toISOString(); logEv("form_l85", {redo});
+      if (redo.length) setTimeout(() => modal(`<h2>One question changed</h2><p>Each arrow-of-time case now shows the model's final answer, and asks whether that answer follows from the deciding claims. Your claims and true/false marks are all kept.</p><p>For <b>${redo.length}</b> case(s) you already did, please answer only that one question again. They are marked as not finished in <b>Items</b> (top bar): ${redo.map(esc).join(", ")}.</p><p>You continue from where you were.</p>`), 300);
+    }
     {   // the study data has items this saved session does not know (e.g. a bigger preview): rebuild the order, keep every answer
       const have = new Set((ST.seq || []).filter(x => x.id).map(x => x.id)), now = D.items.map(i => i.id);
       if (now.length !== have.size || now.some(i => !have.has(i))) { ST.seq = buildSeq(rater); ST.pos = 0; ST.maxPos = 0; if (ST.screen === "done") ST.screen = "main"; if (ST.screen === "main") toMainStart(); logEv("items_changed"); }
