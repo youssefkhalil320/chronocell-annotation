@@ -56,7 +56,7 @@ a5: `
 <li><b>Answer</b> every item of the block without seeing any reference answer. Pick your answer and how sure you are (sure / fairly sure / guess).</li>
 <li><b>Check</b>: the tool then shows the reference answer next to yours for each item of that block. Your answers are locked at that point. Say whether the reference answer is correct as far as the images let you tell. Say <b>No</b> only when you can see that it is wrong, and write why in a few words.</li>
 </ol>
-<p>There are five blocks (about 70 items each, 360 in all), one per kind of question; each starts with a short explanation. About 3 working days. Take breaks.</p>
+<p>There are five blocks (20 to 60 items each, 200 in all), one per kind of question; each starts with a short explanation. About 2 working days. Take breaks.</p>
 <h3>The images</h3>
 <p>Numbers and yellow dots were drawn on the images by us; the numbers are assigned at random in every image, so the same cell usually has a different number in different images. Zoom in (<kbd>Z</kbd>) and use <b>Compare two</b> to look closely.</p>`,
 
