@@ -79,3 +79,5 @@ check: {
  a5: `<h2>Now: check the reference answers of this block</h2><p>Your answers for this block are now locked. For each item you will see the reference answer next to yours. Say whether the reference answer is correct as far as the images let you tell. Most will look right; say <b>No</b> only when you can see it is wrong, and write why. <b>Can't tell</b> is fine when the images do not settle it.</p>`
 }
 };
+// A5b (25 Dec 2026): part 2 of A5 uses the same guide, block and check texts
+window.GUIDES.a5b = window.GUIDES.a5; window.GUIDES.blocks.a5b = window.GUIDES.blocks.a5; window.GUIDES.check.a5b = window.GUIDES.check.a5;

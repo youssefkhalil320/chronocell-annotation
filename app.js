@@ -3,7 +3,7 @@
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.5.1";
+const APP_VERSION = "1.6.0";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -80,7 +80,7 @@ function missing(step) {
   }
   if (step.ph === "answer") {
     if (it.kind === "pick2" ? !(Array.isArray(a.v) && a.v.length === 2) : a.v == null) out.push(it.kind === "pick2" ? "pick two numbers" : "pick an answer");
-    if (D.study === "a5" && !a.conf) out.push("say how sure you are");
+    if (/^a5/.test(D.study) && !a.conf) out.push("say how sure you are");
   } else if (step.ph === "check") {
     if (!c.ok) out.push("say whether the reference is correct");
     if (c.ok === "no" && !(c.reason || "").trim()) out.push("write why it is wrong");
@@ -328,7 +328,7 @@ function panelAnswer(s, it) {
     const opts = (it.options || []).concat(D.study === "a2c" ? [["unsure", "Can't tell"]] : []);
     ctl = `<div class="big">${opts.map((o, i) => `<button type="button" class="opt ${a.v === o[0] ? "on" : ""}" data-ans="${esc(o[0])}" ${dis}>${esc(o[1])}<span class="k">${i + 1}</span></button>`).join("")}</div>`;
   }
-  const conf = D.study === "a5" ? `<h3>How sure are you?</h3><div class="opts">${[["sure", "Sure", "S"], ["fair", "Fairly sure", "F"], ["guess", "Guess", "G"]].map(c => `<button type="button" class="opt ${a.conf === c[0] ? "on" : ""}" data-conf="${c[0]}" ${dis}>${c[1]}<span class="k">${c[2]}</span></button>`).join("")}</div>` : "";
+  const conf = /^a5/.test(D.study) ? `<h3>How sure are you?</h3><div class="opts">${[["sure", "Sure", "S"], ["fair", "Fairly sure", "F"], ["guess", "Guess", "G"]].map(c => `<button type="button" class="opt ${a.conf === c[0] ? "on" : ""}" data-conf="${c[0]}" ${dis}>${c[1]}<span class="k">${c[2]}</span></button>`).join("")}</div>` : "";
   return `${it.intro ? `<p class="intro">${esc(it.intro)}</p>` : ""}<p class="q">${esc(it.question)}</p>${ctl}${conf}
     ${locked ? `<p><span class="tag lk">Locked: the check pass of this block has started</span></p>` : ""}
     <label style="font-size:13px;color:var(--muted)">Comment (optional)<textarea data-f="answer.note" ${dis}>${esc(a.note || "")}</textarea></label>`;
@@ -592,7 +592,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (s.ph === "check") { const m = {y: "yes", n: "no", c: "unsure"}[k.toLowerCase()]; if (m) { phRec(s.id, "check").ok = m; changed(s); if (m === "no") { const ta = $("[data-f='check.reason']"); if (ta) setTimeout(() => ta.focus(), 0); } } return; }
-  if (D.study === "a5" && {s: 1, f: 1, g: 1}[k.toLowerCase()] && !lockedAnswer(s)) { phRec(s.id, "answer").conf = {s: "sure", f: "fair", g: "guess"}[k.toLowerCase()]; return changed(s); }
+  if (/^a5/.test(D.study) && {s: 1, f: 1, g: 1}[k.toLowerCase()] && !lockedAnswer(s)) { phRec(s.id, "answer").conf = {s: "sure", f: "fair", g: "guess"}[k.toLowerCase()]; return changed(s); }
   if (/^[0-9]$/.test(k)) {
     if (it.kind === "pick1" || it.kind === "pick2") {
       numBuf += k; clearTimeout(numT); const ty = $("#typed"); if (ty) ty.textContent = "Typed: " + numBuf;
