@@ -1,9 +1,10 @@
-/* ChronoCell annotation app: A2 (explanation check), A2c (measurement check), A5 (label audit + human baseline).
+/* ChronoCell annotation app: A2 (explanation check), A2c (measurement check), A5 (label audit + human baseline),
+   A6 (what told you: the rater answers, says why in a sentence, then ticks the cues used; PROTOCOL_A6.md).
    No dependencies, no build step; works from any static host or from a local folder. Answers are saved in the browser
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.7.0";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -32,7 +33,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { tic
 function logEv(type, extra) { ST.events.push(Object.assign({t: new Date().toISOString(), type}, extra || {})); if (ST.events.length > 5000) ST.events.shift(); }
 
 function buildSeq(rater) {
-  const two = D.study !== "a2";
+  const two = D.study !== "a2" && D.study !== "a6";
   const order = (D.block_order && D.block_order[rater]) || shuffle(Object.keys(D.blocks), rng(D.study + "|" + rater + "|blocks"));
   const seq = [];
   for (const b of order) {
@@ -45,7 +46,7 @@ function buildSeq(rater) {
 }
 function buildPractice() {
   const s = [];
-  if (D.study === "a2") { D.practice.forEach(p => { s.push({ph: "answer", id: p.id, b: p.task}); s.push({ph: "feedback", id: p.id, b: p.task}); }); return s; } D.practice.forEach(p => { s.push({ph: "answer", id: p.id, b: p.task}); s.push({ph: "check", id: p.id, b: p.task}); }); return s;
+  if (D.study === "a2" || D.study === "a6") { D.practice.forEach(p => { s.push({ph: "answer", id: p.id, b: p.task}); s.push({ph: "feedback", id: p.id, b: p.task}); }); return s; } D.practice.forEach(p => { s.push({ph: "answer", id: p.id, b: p.task}); s.push({ph: "check", id: p.id, b: p.task}); }); return s;
 }
 const inPractice = () => ST.screen === "practice";
 const SEQ = () => inPractice() ? ST.pseq : ST.seq;
@@ -78,6 +79,7 @@ function missing(step) {
     if (a.override && !(a.note || "").trim()) out.push("add a note saying why you chose the category yourself");
     return out;
   }
+  if (D.study === "a6") return a6Missing(it, r.answer || {});
   if (step.ph === "answer") {
     if (it.kind === "pick2" ? !(Array.isArray(a.v) && a.v.length === 2) : a.v == null) out.push(it.kind === "pick2" ? "pick two numbers" : "pick an answer");
     if (/^a5/.test(D.study) && !a.conf) out.push("say how sure you are");
@@ -302,6 +304,7 @@ function renderPanel() {
   const crumb = `<div class="crumb">${inPractice() ? "Practice · not scored · " : ""}${esc((D.block_names || {})[s.b] || s.b || "")}${s.ph === "check" ? " · check" : s.ph === "feedback" ? " · how we would mark it" : ""} · ${k} of ${blockN.length}${it.set ? " · " + esc(it.set) : ""}</div>`;
   let body = "";
   if (D.study === "a2") body = s.ph === "feedback" ? panelA2Feedback(s, it) : panelA2(s, it);
+  else if (D.study === "a6") body = s.ph === "feedback" ? panelA6Feedback(s, it) : panelA6(s, it);
   else if (s.ph === "answer") body = panelAnswer(s, it);
   else body = panelCheck(s, it);
   const miss = missing(s), locked = lockedAnswer(s);
@@ -365,6 +368,104 @@ function panelCheck(s, it) {
     <p class="mine">Your answer: <b>${esc(mine)}</b>${a.conf ? ` <span class="muted">(${esc({sure: "sure", fair: "fairly sure", guess: "guess"}[a.conf])})</span>` : ""} ${same ? `<span class="tag ok">same as the ${D.study === "a2c" ? "program" : "reference"}</span>` : `<span class="tag no">different</span>`}</p>
     <h3>${qq}</h3><div class="big">${ok.map(o => `<button type="button" class="opt ${c.ok === o[0] ? "on" : ""}" data-ok="${o[0]}">${o[1]}<span class="k">${o[2]}</span></button>`).join("")}</div>
     <label style="font-size:13px;color:var(--muted)">${c.ok === "no" ? "<b style='color:var(--fg)'>Why is it wrong?</b> (required)" : "Comment (optional)"}<textarea data-f="check.reason">${esc(c.reason || "")}</textarea></label>`;
+}
+
+
+/* ---- A6: answer, say why in a sentence, then tick the cues (the list stays hidden until the sentence is written) ---- */
+const A6_DIR = [["increase", "Goes up"], ["decrease", "Goes down"], ["same", "Stays the same"]];
+const A6CUES = {
+  T6: [
+    ["cell_count", "The number of cells", A6_DIR],
+    ["cell_area", "How much of the picture is covered by cells", A6_DIR],
+    ["cell_length", "The size or length of single cells", [["increase", "Bigger or longer"], ["decrease", "Smaller or shorter"], ["same", "About the same"]]],
+    ["division", "Cells dividing", [["split", "One cell splits into two"], ["merge", "Two cells merge into one"], ["none", "No cell divides"]]],
+    ["death", "Cells dying", [["dies", "A cell dies (shrinks, breaks up, goes dark)"], ["revives", "A dead or broken-up cell becomes whole"], ["none", "No cell dies"]]],
+    ["position", "Where the cells are", [["spread", "They spread out, gaps open"], ["pack", "They pack together, gaps close"]]],
+    ["motion", "Cells moving around", null],
+    ["shape", "Cell shape (rounding up, flattening, stretching)", null],
+    ["brightness", "Brightness", [["increase", "Brighter"], ["decrease", "Darker"], ["same", "Stays the same"]]],
+    ["no_change", "Almost nothing changes", null]],
+  T3: [
+    ["at_mother_position", "The two cells are where the dividing cell was", null],
+    ["adjacent", "The two cells are next to each other or touching", null],
+    ["size_vs_mother", "Their size compared with the dividing cell", [["smaller", "Smaller"], ["larger", "Larger"], ["similar", "About the same"]]],
+    ["similar_size", "The two cells are about the same size as each other", null],
+    ["aligned", "The two cells line up (end to end, or along the dividing cell's long axis)", null],
+    ["appearance", "The two cells look alike (brightness, texture)", null],
+    ["elimination", "The other cells nearby are accounted for: each matches a cell in Image 1", null]]
+};
+const A6_END = [["other", "Something else (say what)", null], ["feeling", "Just a feeling, or a guess", null]];
+const a6List = it => A6CUES[it.task].concat(A6_END);
+const a6Real = a => Object.keys(a.cues || {}).filter(k => k !== "feeling");
+function a6Missing(it, a) {
+  const out = [];
+  if (it.kind === "pick2" ? !(Array.isArray(a.v) && a.v.length === 2) : a.v == null) out.push(it.kind === "pick2" ? "pick two numbers" : "pick an answer");
+  if (!a.conf) out.push("say how sure you are");
+  if ((a.why || "").trim().length < 10) out.push("write in a sentence what told you");
+  if (!a.cuesOpen) { out.push("press 'Next: tick the cues'"); return out; }
+  const c = a.cues || {}, real = a6Real(a);
+  if (!Object.keys(c).length) out.push("tick at least one cue, or 'Just a feeling'");
+  if (a6List(it).some(([k, , vals]) => vals && c[k] === true)) out.push("say which way for every cue you ticked");
+  if (c.other && !(a.other_text || "").trim()) out.push("say what the other cue was");
+  if (real.length > 1 && !real.includes(a.decisive)) out.push("pick the one cue that mattered most");
+  return out;
+}
+function panelA6(s, it) {
+  const a = phRec(s.id, "answer");
+  let ctl;
+  if (it.kind === "pick2") {
+    const sel = a.v || [];
+    ctl = `<h3>1 · Pick two numbers</h3><div class="opts">${it.options.map(n => `<button type="button" class="opt num ${sel.includes(n) ? "on" : ""}" data-ans="${n}">${n}</button>`).join("")}</div>
+      <p class="hint">Click, or type the number on the keyboard. Click a chosen number again to remove it. <span id="typed"></span></p>`;
+  } else ctl = `<h3>1 · Your answer</h3><div class="big">${it.options.map((o, i) => `<button type="button" class="opt ${a.v === o[0] ? "on" : ""}" data-ans="${esc(o[0])}">${esc(o[1])}<span class="k">${i + 1}</span></button>`).join("")}</div>`;
+  const conf = `<h3>How sure are you?</h3><div class="opts">${[["sure", "Sure", "S"], ["fair", "Fairly sure", "F"], ["guess", "Guess", "G"]].map(c => `<button type="button" class="opt ${a.conf === c[0] ? "on" : ""}" data-conf="${c[0]}">${c[1]}<span class="k">${c[2]}</span></button>`).join("")}</div>`;
+  const why = `<h3>2 · What told you? <span class="muted" style="font-weight:400">One or two sentences, in your own words</span></h3>
+    <textarea data-f="answer.why" ${a.cuesOpen ? "readonly" : ""} placeholder="e.g. the cell in the middle splits into two between Image 3 and Image 4">${esc(a.why || "")}</textarea>
+    ${a.cuesOpen ? `<p class="hint">Your sentence is kept as you wrote it, before you saw the list.</p>` : `<p><button type="button" class="primary" data-a6open>Next: tick the cues</button></p>`}`;
+  let cues = "";
+  if (a.cuesOpen) {
+    const c = a.cues || {}, real = a6Real(a);
+    const rowsH = a6List(it).map(([k, lab, vals]) => {
+      const on = k in c;
+      return `<div class="cue${on ? " on" : ""}"><label class="chk"><input type="checkbox" data-cue="${k}" ${on ? "checked" : ""}> ${esc(lab)}</label>
+        ${on && vals ? `<div class="opts sub">${vals.map(v => `<button type="button" class="opt ${c[k] === v[0] ? "on" : ""}" data-cuev="${k}|${v[0]}">${esc(v[1])}</button>`).join("")}</div>` : ""}
+        ${on && k === "other" ? `<input type="text" class="numin" data-f="answer.other_text" value="${esc(a.other_text || "")}" placeholder="what was it?">` : ""}</div>`;
+    }).join("");
+    const lab = k => (a6List(it).find(x => x[0] === k) || [k, k])[1];
+    cues = `<h3>3 · Which of these did you use? <span class="muted" style="font-weight:400">Tick every one that played a part</span></h3>
+      ${it.task === "T6" ? `<p class="hint">Describe each change <b>from Image 1 to the last image, in the order shown</b>, even if you think the clip runs backwards.</p>` : ""}
+      <div class="cues">${rowsH}</div>
+      ${real.length > 1 ? `<h3>Which one mattered most?</h3><div class="opts">${real.map(k => `<button type="button" class="opt ${a.decisive === k ? "on" : ""}" data-dec="${k}">${esc(lab(k))}</button>`).join("")}</div>` : ""}`;
+  }
+  return `${it.intro ? `<p class="intro">${esc(it.intro)}</p>` : ""}<p class="q">${esc(it.question)}</p>${ctl}${conf}${why}${cues}
+    <label style="font-size:13px;color:var(--muted)">Comment (optional)<textarea data-f="answer.note">${esc(a.note || "")}</textarea></label>`;
+}
+function panelA6Feedback(s, it) {
+  const a = phRec(s.id, "answer"), g = decode(it.reveal, it.id).gold;
+  const show = it.task === "T3" ? `Numbers ${g.join(" and ")}` : g === "forward" ? "Forward: Image 1 is the earliest" : "Reverse: Image 1 is the latest";
+  const norm = x => Array.isArray(x) ? x.map(Number).sort((p, q) => p - q) : x, same = JSON.stringify(norm(a.v)) === JSON.stringify(norm(g));
+  return `<p class="q">${esc(it.question)}</p><div class="reveal"><div class="hint">The right answer</div><b class="ref">${esc(show)}</b></div>
+    <p class="mine">Your answer: <b>${esc(optLabel(it, a.v))}</b> <span class="tag ${same ? "ok" : "no"}">${same ? "right" : "different"}</span></p>
+    <p>There are no right or wrong cues: we only want to know what <b>you</b> used. In the study you will not see the right answers.</p>`;
+}
+function a6Click(t, s, it) {
+  const a = phRec(s.id, "answer");
+  if (t.closest("[data-a6open]")) {
+    const m = a6Missing(it, a).filter(x => !/^press/.test(x));
+    if (m.length) { toast("First: " + m[0]); return true; }
+    a.cuesOpen = new Date().toISOString(); a.why = (a.why || "").trim(); a.cues = a.cues || {}; logEv("a6_cues_open", {id: s.id}); changed(s); return true;
+  }
+  const cb = t.closest("[data-cue]");
+  if (cb) {
+    const k = cb.dataset.cue, c = a.cues || (a.cues = {}), vals = (a6List(it).find(x => x[0] === k) || [])[2];
+    if (k in c) { delete c[k]; if (a.decisive === k) delete a.decisive; } else c[k] = vals ? true : "yes";
+    // one real cue: it is the deciding one; two or more: the rater must choose (an automatic pick is never kept)
+    const real = a6Real(a); if (real.length === 1) { a.decisive = real[0]; a.decAuto = true; } else if (!real.length || a.decAuto) { delete a.decisive; delete a.decAuto; }
+    changed(s); return true;
+  }
+  const cv = t.closest("[data-cuev]"); if (cv) { const [k, v] = cv.dataset.cuev.split("|"); a.cues[k] = v; changed(s); return true; }
+  const dc = t.closest("[data-dec]"); if (dc) { a.decisive = dc.dataset.dec; delete a.decAuto; changed(s); return true; }
+  return false;
 }
 
 /* ---- A2 ---- */
@@ -513,6 +614,7 @@ document.addEventListener("click", e => {
   const nv = t.closest("[data-nav]"); if (nv) return nv.dataset.nav === "next" ? next() : prev();
   if (t.closest("[data-explfull]")) { EXPL_FULL = !EXPL_FULL; try { localStorage.setItem("ccann:explfull", EXPL_FULL ? "1" : "0"); } catch (e) {} logEv("expl_full", {on: EXPL_FULL}); return renderPanel(); }
   const s = STEP(); if (!s || !s.id) return; const it = ITEM[s.id];
+  if (D.study === "a6" && a6Click(t, s, it)) return;
   const an = t.closest("[data-ans]"); if (an) return setAnswer(s, it, an.dataset.ans);
   const cf = t.closest("[data-conf]"); if (cf) { if (lockedAnswer(s)) return; phRec(s.id, "answer").conf = cf.dataset.conf; return changed(s); }
   const ok = t.closest("[data-ok]"); if (ok) { phRec(s.id, "check").ok = ok.dataset.ok; changed(s); if (ok.dataset.ok === "no") { const ta = $("[data-f='check.reason']"); if (ta) ta.focus(); } return; }
@@ -591,8 +693,9 @@ document.addEventListener("keydown", e => {
     if (map[k.toLowerCase()] && a.claims && a.claims.length) { const i = a.focus != null && a.claims[a.focus] ? a.focus : a.claims.findIndex(c => !c.v); if (i >= 0) { a.claims[i].v = map[k.toLowerCase()]; const nx = a.claims.findIndex(c => !c.v); a.focus = nx >= 0 ? nx : i; changed(s); } }
     return;
   }
+  if (D.study === "a6" && s.ph === "feedback") return;
   if (s.ph === "check") { const m = {y: "yes", n: "no", c: "unsure"}[k.toLowerCase()]; if (m) { phRec(s.id, "check").ok = m; changed(s); if (m === "no") { const ta = $("[data-f='check.reason']"); if (ta) setTimeout(() => ta.focus(), 0); } } return; }
-  if (/^a5/.test(D.study) && {s: 1, f: 1, g: 1}[k.toLowerCase()] && !lockedAnswer(s)) { phRec(s.id, "answer").conf = {s: "sure", f: "fair", g: "guess"}[k.toLowerCase()]; return changed(s); }
+  if (/^a[56]/.test(D.study) && s.ph === "answer" && {s: 1, f: 1, g: 1}[k.toLowerCase()] && !lockedAnswer(s)) { phRec(s.id, "answer").conf = {s: "sure", f: "fair", g: "guess"}[k.toLowerCase()]; return changed(s); }
   if (/^[0-9]$/.test(k)) {
     if (it.kind === "pick1" || it.kind === "pick2") {
       numBuf += k; clearTimeout(numT); const ty = $("#typed"); if (ty) ty.textContent = "Typed: " + numBuf;

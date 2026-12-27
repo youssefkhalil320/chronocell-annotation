@@ -154,3 +154,9 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px}
 .expl{cursor:text}
 /* v1.5.0: the model's final answer (T6) */
 .finalans{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:8px;background:rgba(127,127,127,.08);font-size:15px}
+/* A6 cue list (1.7.0) */
+.cues { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; }
+.cue { border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 5px 8px; }
+.cue.on { border-color: var(--acc); }
+.cue .opts.sub { margin: 6px 0 2px 24px; }
+.cue input.numin { margin: 6px 0 2px 24px; width: calc(100% - 30px); }

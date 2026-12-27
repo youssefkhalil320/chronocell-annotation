@@ -81,3 +81,24 @@ check: {
 };
 // A5b (25 Dec 2026): part 2 of A5 uses the same guide, block and check texts
 window.GUIDES.a5b = window.GUIDES.a5; window.GUIDES.blocks.a5b = window.GUIDES.blocks.a5; window.GUIDES.check.a5b = window.GUIDES.check.a5;
+
+// A6 (27 Dec 2026, PROTOCOL_A6.md). Deliberately says nothing about which cues are useful, so the guide does not prime them.
+window.GUIDES.a6 = `
+<h2>What told you? (A6)</h2>
+<p>You will answer 60 short questions about microscopy images, and tell us <b>what in the images made you choose</b> your answer. There are no right or wrong reasons: we want to know what <b>you</b> looked at. <b>Work alone</b>, and do not look anything up.</p>
+<h3>Each item, three steps</h3>
+<ol>
+<li><b>Answer</b> the question and say how sure you are.</li>
+<li><b>What told you?</b> Write one or two sentences in your own words. Be concrete: which cells, which images. Then press <b>Next: tick the cues</b>. Your sentence is then kept as written.</li>
+<li><b>Tick the cues</b> you used, from a short list, and say which way each one went. If you ticked more than one, pick the one that mattered most. If nothing in particular decided it, tick <b>Just a feeling, or a guess</b>.</li>
+</ol>
+<p>Two kinds of question:</p>
+<ul>
+<li><b>Arrow of time:</b> some frames from a video, shown either in their true order or reversed. Are they forward or reversed?</li>
+<li><b>Find the daughters:</b> a numbered cell in Image 1 divides before Image 2. Which two numbers in Image 2 are its daughters? The numbers are given at random in each image.</li>
+</ul>
+<p>You will not see the right answers, except in the two practice items. About 60 to 90 seconds per item; the whole study takes about 1.5 to 2 hours, and you can stop and come back at any time.</p>`;
+window.GUIDES.blocks.a6 = {
+  T6: `<h2>Arrow of time</h2><p>Each item shows frames from a microscopy video, either in their true order or reversed (about half of each). Decide which, write what told you, then tick the cues.</p><p>When you tick a cue, describe the change <b>from Image 1 to the last image, in the order shown</b>, even if you think the clip runs backwards. Example: if Image 1 has two cells and the last image has one, the number "goes down".</p>`,
+  T3: `<h2>Find the daughters</h2><p>A numbered cell in Image 1 divides before Image 2. Pick its two daughters in Image 2, write what told you, then tick the cues.</p>`
+};
