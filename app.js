@@ -4,7 +4,7 @@
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.8.1";
+const APP_VERSION = "1.9.0";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -399,8 +399,15 @@ const A6CUES = {
 const A6_END = [["other", "Something else (say what)", null], ["feeling", "Just a feeling, or a guess", null]];
 const a6List = it => A6CUES[it.task].concat(A6_END);
 const a6Real = a => Object.keys(a.cues || {}).filter(k => k !== "feeling");
+const A6_TEXT = true;   // 1.9.0: answer + written reason only (cues are coded from the text afterwards, as for the models)
 function a6Missing(it, a) {
   const out = [];
+  if (A6_TEXT) {
+    if (it.kind === "pick2" ? !(Array.isArray(a.v) && a.v.length === 2) : a.v == null) out.push(it.kind === "pick2" ? "pick two numbers" : "pick an answer");
+    if (!a.conf) out.push("say how sure you are");
+    if ((a.why || "").trim().length < 20) out.push("write a few sentences on why you chose this answer");
+    return out;
+  }
   if (it.kind === "pick2" ? !(Array.isArray(a.v) && a.v.length === 2) : a.v == null) out.push(it.kind === "pick2" ? "pick two numbers" : "pick an answer");
   if (!a.conf) out.push("say how sure you are");
   if ((a.why || "").trim().length < 10) out.push("write in a sentence what told you");
@@ -422,6 +429,13 @@ function panelA6(s, it) {
       <p class="hint">Click, or type the number on the keyboard. Click a chosen number again to remove it. <span id="typed"></span></p>`;
   } else ctl = `<h3>1 · Your answer</h3><div class="big">${it.options.map((o, i) => `<button type="button" class="opt ${a.v === o[0] ? "on" : ""}" data-ans="${esc(o[0])}">${esc(o[1])}<span class="k">${i + 1}</span></button>`).join("")}</div>`;
   const conf = `<h3>How sure are you?</h3><div class="opts">${[["sure", "Sure", "S"], ["fair", "Fairly sure", "F"], ["guess", "Guess", "G"]].map(c => `<button type="button" class="opt ${a.conf === c[0] ? "on" : ""}" data-conf="${c[0]}">${c[1]}<span class="k">${c[2]}</span></button>`).join("")}</div>`;
+  if (A6_TEXT) {
+    const whyT = `<h3>2 · Why did you choose this answer?</h3>
+    <p class="hint">In your own words, a few sentences: what in the images told you. Name the cells and the images you mean.</p>
+    <textarea data-f="answer.why" rows="5" placeholder="What you saw, in which cells and images, and how it led to your answer.">${esc(a.why || "")}</textarea>`;
+    return `${it.intro ? `<p class="intro">${esc(it.intro)}</p>` : ""}<p class="q">${esc(it.question)}</p>${ctl}${conf}${whyT}
+    <label style="font-size:13px;color:var(--muted)">Comment (optional)<textarea data-f="answer.note">${esc(a.note || "")}</textarea></label>`;
+  }
   const why = `<h3>2 · What told you? <span class="muted" style="font-weight:400">One or two sentences, in your own words</span></h3>
     ${a.cuesOpen && a.inl ? `<div class="a6sent" id="a6sent">${sentHtml(a.why, (recOf(s.id).link || {spans: {}}).spans, a6Real(a))}</div>` : `<textarea data-f="answer.why" ${a.cuesOpen ? "readonly" : ""} placeholder="e.g. the cell in the middle splits into two between Image 3 and Image 4">${esc(a.why || "")}</textarea>`}
     ${a.cuesOpen ? `<p class="hint">Your sentence is kept as you wrote it, before you saw the list.${a.inl ? " Select words in it with the mouse, then press <b>Link the selected words</b> on the cue they go with." : ""}</p>` : `<p><button type="button" class="primary" data-a6open>Next: tick the cues</button></p>`}`;
@@ -454,7 +468,7 @@ function panelA6Feedback(s, it) {
   const norm = x => Array.isArray(x) ? x.map(Number).sort((p, q) => p - q) : x, same = JSON.stringify(norm(a.v)) === JSON.stringify(norm(g));
   return `<p class="q">${esc(it.question)}</p><div class="reveal"><div class="hint">The right answer</div><b class="ref">${esc(show)}</b></div>
     <p class="mine">Your answer: <b>${esc(optLabel(it, a.v))}</b> <span class="tag ${same ? "ok" : "no"}">${same ? "right" : "different"}</span></p>
-    <p>There are no right or wrong cues: we only want to know what <b>you</b> used. In the study you will not see the right answers.</p>`;
+    <p>There are no right or wrong reasons: we only want to know what <b>you</b> used. In the study you will not see the right answers.</p>`;
 }
 function a6Click(t, s, it) {
   const a = phRec(s.id, "answer");
@@ -634,7 +648,7 @@ function panelA2Feedback(s, it) {
    Answers, sentences and cues are not changed here; this only adds ans[id].link. ---- */
 const LCOL = ["#ffe08a", "#a9e2ff", "#c8f2b0", "#ffc4d6", "#e0ccff", "#ffd2a6"];
 let LSEL = null;
-const linkIds = () => ST.seq.filter(x => x.ph === "answer" && x.id).map(x => x.id).filter(id => { const a = (ST.ans[id] || {}).answer || {}; return a.cuesOpen && !a.inl && a6Real(a).length; });
+const linkIds = () => A6_TEXT ? [] : ST.seq.filter(x => x.ph === "answer" && x.id).map(x => x.id).filter(id => { const a = (ST.ans[id] || {}).answer || {}; return a.cuesOpen && !a.inl && a6Real(a).length; });
 function linkRec(id) { const r = recOf(id); return r.link || (r.link = {spans: {}}); }
 function spansMissing(a, L) { return a6Real(a).filter(k => !(L.spans[k] === "none" || (Array.isArray(L.spans[k]) && L.spans[k].length))); }
 function linkMissing(id) { return spansMissing(ST.ans[id].answer, linkRec(id)); }
