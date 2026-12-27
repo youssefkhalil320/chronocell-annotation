@@ -160,3 +160,9 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px}
 .cue.on { border-color: var(--acc); }
 .cue .opts.sub { margin: 6px 0 2px 24px; }
 .cue input.numin { margin: 6px 0 2px 24px; width: calc(100% - 30px); }
+.a6sent { border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 8px 10px; font-size: 15px; line-height: 1.6; user-select: text; cursor: text; white-space: pre-wrap; }
+.a6sent mark { color: inherit; border-radius: 2px; }
+.cue .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.lks { margin: 4px 0 2px 24px; display: flex; flex-wrap: wrap; gap: 4px; }
+.lk { border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+.lk .x { border: 0; background: none; cursor: pointer; padding: 0 2px; }

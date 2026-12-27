@@ -4,7 +4,7 @@
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.7.0";
+const APP_VERSION = "1.8.0";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -148,7 +148,7 @@ function listModal() {
     return `<button type="button" data-jump="${i}" class="${i === ST.pos && !inPractice() ? "cur" : ""}" ${i > ST.maxPos ? "disabled" : ""}><span class="st">${ok ? "✓" : i <= ST.maxPos ? "•" : ""}</span>${esc(s.id)} <span class="muted">${s.ph === "check" ? "check" : ""}</span></button>`;
   }).join("");
   const m = modal(`<h2>Items</h2><p class="hint">✓ done · • started. You can go back to any item you have reached. Answers in a block lock when its check pass starts.</p><div class="list">${rows}</div>`);
-  m.addEventListener("click", e => { const b = e.target.closest("[data-jump]"); if (!b) return; m.remove(); if (inPractice()) return; leave(); ST.pos = +b.dataset.jump; save(); show(); });
+  m.addEventListener("click", e => { const b = e.target.closest("[data-jump]"); if (!b) return; m.remove(); if (inPractice()) return; if (ST.screen === "link") { ST.screen = "main"; } else leave(); ST.pos = +b.dataset.jump; save(); show(); });
 }
 document.addEventListener("click", e => {
   if (e.target.closest && e.target.closest("[data-restart-yes]") && ST) {
@@ -251,6 +251,7 @@ function show() {
   header(); computeChk();
   if (ST.screen === "intro") return showIntro();
   if (ST.screen === "done") return showDone();
+  if (ST.screen === "link") return showLink();
   const s = STEP();
   if (!s) { if (inPractice()) { ST.screen = "main"; save(); return show(); } ST.screen = "done"; save(); return showDone(); }
   if (s.ph === "intro" || s.ph === "checkintro") return showBlockIntro(s);
@@ -272,6 +273,7 @@ function showDone() {
     <p><button class="primary" type="button" data-top="download">Download your answers</button>
       <button class="secondary" type="button" data-again="1">${n < N ? "Go to the first unfinished case" : "Look through the cases again"}</button>
       <button class="secondary" type="button" data-top="list">List of all cases</button></p>
+    ${D.study === "a6" && n === N ? `<div class="reveal"><b>${ST.linkDone ? "Last step done ✓" : "One more short step"}</b><p>${ST.linkDone ? "You linked your cues to your words. You can look through it again." : "For each case, mark the words in your own sentence that go with each cue you ticked. Your answers and sentences stay as they are. About 15 to 20 minutes."}</p><button class="${ST.linkDone ? "secondary" : "primary"}" type="button" data-link="start">${ST.linkDone ? "Look through the links again" : "Start the last step"}</button></div>` : ""}
     <p class="hint">Testing the app? <button class="secondary" type="button" data-top="restart">Start again from the beginning</button></p>
     <p class="hint">Send the downloaded file to ${esc(CFG.CONTACT || "the study lead")}.${CFG.SUBMIT_URL ? " Your answers were also sent automatically (see the status at the top)." : ""} Your answers stay saved in this browser too.</p></div></div>`;
   if (n === N && !ST.finished) { ST.finished = new Date().toISOString(); logEv("finished"); push("final", {ans: ST.ans, events: ST.events.slice(-500)}); save(); }
@@ -605,12 +607,83 @@ function panelA2Feedback(s, it) {
     <p class="hint">Your claims do not need to match ours word for word; what matters is that each checkable statement is marked correctly.</p>`;
 }
 
+/* ---- A6 last step (v1.8): after all 60 items, link each ticked cue to the words of the rater's own sentence.
+   Answers, sentences and cues are not changed here; this only adds ans[id].link. ---- */
+const LCOL = ["#ffe08a", "#a9e2ff", "#c8f2b0", "#ffc4d6", "#e0ccff", "#ffd2a6"];
+let LSEL = null;
+const linkIds = () => ST.seq.filter(x => x.ph === "answer" && x.id).map(x => x.id).filter(id => { const a = (ST.ans[id] || {}).answer || {}; return a.cuesOpen && a6Real(a).length; });
+function linkRec(id) { const r = recOf(id); return r.link || (r.link = {spans: {}}); }
+function linkMissing(id) { const a = ST.ans[id].answer, L = linkRec(id); return a6Real(a).filter(k => !(L.spans[k] === "none" || (Array.isArray(L.spans[k]) && L.spans[k].length))); }
+function linkStart() { const ids = linkIds(); if (!ids.length) { toast("Nothing to link: no cues were ticked."); return; } leave(); ST.screen = "link"; const i = ids.findIndex(id => linkMissing(id).length); ST.lpos = i >= 0 ? i : 0; logEv("link_start"); save(); show(); window.scrollTo(0, 0); }
+function sentHtml(txt, spans, keys) {
+  const own = new Array(txt.length).fill(-1);
+  keys.forEach((k, ci) => { const sp = spans[k]; if (Array.isArray(sp)) sp.forEach(([s, e]) => { for (let i = s; i < e && i < txt.length; i++) if (own[i] < 0) own[i] = ci; }); });
+  let out = "", i = 0;
+  while (i < txt.length) { let j = i; while (j < txt.length && own[j] === own[i]) j++; const seg = esc(txt.slice(i, j)); out += own[i] < 0 ? seg : `<mark style="background:${LCOL[own[i] % LCOL.length]}">${seg}</mark>`; i = j; }
+  return out;
+}
+function showLink() {
+  TIMER.rec = null; LSEL = null;
+  const ids = linkIds(); if (!ids.length) { ST.screen = "done"; return show(); }
+  ST.lpos = Math.max(0, Math.min(ST.lpos || 0, ids.length - 1));
+  const id = ids[ST.lpos], it = ITEM[id];
+  APP().innerHTML = `<div class="item"><div class="card viewer" id="viewer"></div><div class="card panel" id="panel"></div></div>`;
+  mountViewer($("#viewer"), framesOf(it));
+  linkPanel();
+}
+function linkPanel() {
+  const ids = linkIds(), id = ids[ST.lpos], it = ITEM[id], a = ST.ans[id].answer, L = linkRec(id), keys = a6Real(a), p = $("#panel");
+  const list = a6List(it), lab = k => (list.find(x => x[0] === k) || [k, k])[1];
+  const dir = k => { const vals = (list.find(x => x[0] === k) || [])[2], v = a.cues[k]; const o = vals && vals.find(x => x[0] === v); return o ? o[1] : (k === "other" ? (a.other_text || "") : ""); };
+  const rows = keys.map((k, ci) => {
+    const sp = L.spans[k];
+    const got = Array.isArray(sp) ? sp.map(([s, e], j) => `<span class="lk" style="background:${LCOL[ci % LCOL.length]}">“${esc(a.why.slice(s, e))}” <button type="button" class="x" data-lkdel="${k}|${j}" title="remove">×</button></span>`).join(" ") : "";
+    return `<div class="cue on"><div><span class="sw" style="background:${LCOL[ci % LCOL.length]}"></span><b>${esc(lab(k))}</b>${dir(k) ? ` · ${esc(dir(k))}` : ""}${a.decisive === k && keys.length > 1 ? ` <span class="tag ok">mattered most</span>` : ""}</div>
+      <div class="opts sub"><button type="button" class="opt" data-lkadd="${k}">Link the selected words</button><button type="button" class="opt ${sp === "none" ? "on" : ""}" data-lknone="${k}">Not in my sentence</button></div>
+      ${got ? `<div class="lks">${got}</div>` : ""}</div>`;
+  }).join("");
+  const miss = linkMissing(id);
+  p.innerHTML = `<div class="crumb">Last step · ${ST.lpos + 1} of ${ids.length} · ${esc(id)}</div>
+    <p class="q">${esc(it.question)}</p><p class="mine">Your answer: <b>${esc(optLabel(it, a.v))}</b></p>
+    <h3>Your sentence</h3><div class="a6sent" id="a6sent">${sentHtml(a.why, L.spans, keys)}</div>
+    <p class="hint">Select words in your sentence with the mouse, then press <b>Link the selected words</b> under the cue they go with. You can link several pieces to one cue, and the same words to more than one cue. If a cue you ticked is not in your sentence at all, press <b>Not in my sentence</b>.</p>
+    <div class="cues">${rows}</div>
+    <div class="nav"><button class="secondary" type="button" data-lknav="prev" ${ST.lpos ? "" : "disabled"}>← Back</button><span class="need">${miss.length ? "To go on: link or mark every cue" : ""}</span><span class="sp"></span>
+      <button class="secondary" type="button" data-lknav="out">Leave this step</button><button class="primary" type="button" data-lknav="next" ${miss.length ? "disabled" : ""}>${ST.lpos === ids.length - 1 ? "Finish" : "Next →"}</button></div>`;
+}
+function offIn(root, node, off) { let n = 0; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let x; while ((x = w.nextNode())) { if (x === node) return n + off; n += x.textContent.length; } return node === root ? (off ? root.textContent.length : 0) : null; }
+document.addEventListener("selectionchange", () => {
+  if (!ST || ST.screen !== "link") return; const root = $("#a6sent"), sel = window.getSelection(); if (!root || !sel || !sel.rangeCount) return;
+  const r = sel.getRangeAt(0); if (r.collapsed || !root.contains(r.startContainer) || !root.contains(r.endContainer)) return;
+  let s = offIn(root, r.startContainer, r.startOffset), e = offIn(root, r.endContainer, r.endOffset); if (s == null || e == null) return; if (s > e) [s, e] = [e, s];
+  const txt = root.textContent; while (s < e && /\s/.test(txt[s])) s++; while (e > s && /\s/.test(txt[e - 1])) e--;
+  if (e > s) LSEL = [s, e];
+});
+function linkClick(t) {
+  const ids = linkIds(), id = ids[ST.lpos]; if (!id) return false; const L = linkRec(id), a = ST.ans[id].answer;
+  const add = t.closest("[data-lkadd]");
+  if (add) { if (!LSEL) { toast("First select some words in your sentence."); return true; } const k = add.dataset.lkadd; if (!Array.isArray(L.spans[k])) L.spans[k] = []; if (!L.spans[k].some(([s, e]) => s === LSEL[0] && e === LSEL[1])) L.spans[k].push([LSEL[0], LSEL[1], a.why.slice(LSEL[0], LSEL[1])]); return linkChanged(id); }
+  const no = t.closest("[data-lknone]"); if (no) { const k = no.dataset.lknone; L.spans[k] = L.spans[k] === "none" ? [] : "none"; return linkChanged(id); }
+  const dl = t.closest("[data-lkdel]"); if (dl) { const [k, j] = dl.dataset.lkdel.split("|"); if (Array.isArray(L.spans[k])) L.spans[k].splice(+j, 1); return linkChanged(id); }
+  const nv = t.closest("[data-lknav]");
+  if (nv) {
+    const k = nv.dataset.lknav; L.complete = !linkMissing(id).length; push("item", {id, ph: "link", rec: L});
+    if (k === "out") { ST.screen = "done"; }
+    else if (k === "prev") { ST.lpos = Math.max(0, ST.lpos - 1); }
+    else { if (!L.complete) { toast("To go on: link or mark every cue."); return true; } if (ST.lpos >= ids.length - 1) { ST.screen = "done"; if (ids.every(i => !linkMissing(i).length)) { ST.linkDone = new Date().toISOString(); logEv("link_finished"); push("link_final", {link: Object.fromEntries(ids.map(i => [i, ST.ans[i].link]))}); } } else ST.lpos++; }
+    save(); show(); window.scrollTo(0, 0); return true;
+  }
+  return false;
+}
+function linkChanged(id) { const L = linkRec(id); L.changes = (L.changes || 0) + 1; L.lastChange = new Date().toISOString(); L.complete = !linkMissing(id).length; LSEL = null; const sel = window.getSelection(); if (sel) sel.removeAllRanges(); save(); linkPanel(); return true; }
+
 /* ---------------- panel events ---------------- */
 document.addEventListener("click", e => {
   if (!ST) return;
   const t = e.target;
   const go = t.closest("[data-go]");
   if (go) { if (go.dataset.go === "practice") { ST.screen = "practice"; ST.ppos = 0; } else { ST.screen = "main"; } logEv("start_" + ST.screen); save(); return show(); }
+  if (t.closest("[data-link]") || (ST.screen === "link" && linkClick(t))) { if (t.closest("[data-link]")) linkStart(); return; }
   const nv = t.closest("[data-nav]"); if (nv) return nv.dataset.nav === "next" ? next() : prev();
   if (t.closest("[data-explfull]")) { EXPL_FULL = !EXPL_FULL; try { localStorage.setItem("ccann:explfull", EXPL_FULL ? "1" : "0"); } catch (e) {} logEv("expl_full", {on: EXPL_FULL}); return renderPanel(); }
   const s = STEP(); if (!s || !s.id) return; const it = ITEM[s.id];
@@ -677,7 +750,7 @@ document.addEventListener("keydown", e => {
   if (!ST || e.ctrlKey || e.metaKey || e.altKey) return;
   const tg = e.target, typing = tg && (tg.tagName === "TEXTAREA" || (tg.tagName === "INPUT" && tg.type === "text") || tg.tagName === "SELECT");
   if (typing) { if (e.key === "Escape") tg.blur(); return; }
-  const s = STEP(); if (ST.screen === "intro" || ST.screen === "done" || !s) return;
+  const s = STEP(); if (ST.screen === "intro" || ST.screen === "done" || ST.screen === "link" || !s) return;
   const it = s.id ? ITEM[s.id] : null, k = e.key;
   if (k === "Enter") { e.preventDefault(); return next(); }
   if (!it) return;
