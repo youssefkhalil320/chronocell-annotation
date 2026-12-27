@@ -90,7 +90,7 @@ window.GUIDES.a6 = `
 <ol>
 <li><b>Answer</b> the question and say how sure you are.</li>
 <li><b>What told you?</b> Write one or two sentences in your own words. Be concrete: which cells, which images. Then press <b>Next: tick the cues</b>. Your sentence is then kept as written.</li>
-<li><b>Tick the cues</b> you used, from a short list, and say which way each one went. If you ticked more than one, pick the one that mattered most. If nothing in particular decided it, tick <b>Just a feeling, or a guess</b>.</li>
+<li><b>Tick the cues</b> you used, from a short list, and say which way each one went. For each cue, <b>select the words of your sentence</b> that go with it and press <b>Link the selected words</b> (or <b>Not in my sentence</b> if you used it but did not write it). If you ticked more than one, pick the one that mattered most. If nothing in particular decided it, tick <b>Just a feeling, or a guess</b>.</li>
 </ol>
 <p>Two kinds of question:</p>
 <ul>

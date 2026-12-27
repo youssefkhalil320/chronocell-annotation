@@ -4,7 +4,7 @@
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.8.0";
+const APP_VERSION = "1.8.1";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -273,7 +273,7 @@ function showDone() {
     <p><button class="primary" type="button" data-top="download">Download your answers</button>
       <button class="secondary" type="button" data-again="1">${n < N ? "Go to the first unfinished case" : "Look through the cases again"}</button>
       <button class="secondary" type="button" data-top="list">List of all cases</button></p>
-    ${D.study === "a6" && n === N ? `<div class="reveal"><b>${ST.linkDone ? "Last step done ✓" : "One more short step"}</b><p>${ST.linkDone ? "You linked your cues to your words. You can look through it again." : "For each case, mark the words in your own sentence that go with each cue you ticked. Your answers and sentences stay as they are. About 15 to 20 minutes."}</p><button class="${ST.linkDone ? "secondary" : "primary"}" type="button" data-link="start">${ST.linkDone ? "Look through the links again" : "Start the last step"}</button></div>` : ""}
+    ${D.study === "a6" && n === N && linkIds().length ? `<div class="reveal"><b>${ST.linkDone ? "Last step done ✓" : "One more short step"}</b><p>${ST.linkDone ? "You linked your cues to your words. You can look through it again." : `For ${linkIds().length} case(s) you answered before the app was updated, mark the words in your own sentence that go with each cue you ticked. Your answers and sentences stay as they are.`}</p><button class="${ST.linkDone ? "secondary" : "primary"}" type="button" data-link="start">${ST.linkDone ? "Look through the links again" : "Start the last step"}</button></div>` : ""}
     <p class="hint">Testing the app? <button class="secondary" type="button" data-top="restart">Start again from the beginning</button></p>
     <p class="hint">Send the downloaded file to ${esc(CFG.CONTACT || "the study lead")}.${CFG.SUBMIT_URL ? " Your answers were also sent automatically (see the status at the top)." : ""} Your answers stay saved in this browser too.</p></div></div>`;
   if (n === N && !ST.finished) { ST.finished = new Date().toISOString(); logEv("finished"); push("final", {ans: ST.ans, events: ST.events.slice(-500)}); save(); }
@@ -409,6 +409,7 @@ function a6Missing(it, a) {
   if (!Object.keys(c).length) out.push("tick at least one cue, or 'Just a feeling'");
   if (a6List(it).some(([k, , vals]) => vals && c[k] === true)) out.push("say which way for every cue you ticked");
   if (c.other && !(a.other_text || "").trim()) out.push("say what the other cue was");
+  if (a.inl && spansMissing(a, recOf(it.id).link || {spans: {}}).length) out.push("for every cue you ticked, select its words in your sentence and press 'Link the selected words', or press 'Not in my sentence'");
   if (real.length > 1 && !real.includes(a.decisive)) out.push("pick the one cue that mattered most");
   return out;
 }
@@ -422,20 +423,25 @@ function panelA6(s, it) {
   } else ctl = `<h3>1 · Your answer</h3><div class="big">${it.options.map((o, i) => `<button type="button" class="opt ${a.v === o[0] ? "on" : ""}" data-ans="${esc(o[0])}">${esc(o[1])}<span class="k">${i + 1}</span></button>`).join("")}</div>`;
   const conf = `<h3>How sure are you?</h3><div class="opts">${[["sure", "Sure", "S"], ["fair", "Fairly sure", "F"], ["guess", "Guess", "G"]].map(c => `<button type="button" class="opt ${a.conf === c[0] ? "on" : ""}" data-conf="${c[0]}">${c[1]}<span class="k">${c[2]}</span></button>`).join("")}</div>`;
   const why = `<h3>2 · What told you? <span class="muted" style="font-weight:400">One or two sentences, in your own words</span></h3>
-    <textarea data-f="answer.why" ${a.cuesOpen ? "readonly" : ""} placeholder="e.g. the cell in the middle splits into two between Image 3 and Image 4">${esc(a.why || "")}</textarea>
-    ${a.cuesOpen ? `<p class="hint">Your sentence is kept as you wrote it, before you saw the list.</p>` : `<p><button type="button" class="primary" data-a6open>Next: tick the cues</button></p>`}`;
+    ${a.cuesOpen && a.inl ? `<div class="a6sent" id="a6sent">${sentHtml(a.why, (recOf(s.id).link || {spans: {}}).spans, a6Real(a))}</div>` : `<textarea data-f="answer.why" ${a.cuesOpen ? "readonly" : ""} placeholder="e.g. the cell in the middle splits into two between Image 3 and Image 4">${esc(a.why || "")}</textarea>`}
+    ${a.cuesOpen ? `<p class="hint">Your sentence is kept as you wrote it, before you saw the list.${a.inl ? " Select words in it with the mouse, then press <b>Link the selected words</b> on the cue they go with." : ""}</p>` : `<p><button type="button" class="primary" data-a6open>Next: tick the cues</button></p>`}`;
   let cues = "";
   if (a.cuesOpen) {
     const c = a.cues || {}, real = a6Real(a);
+    const L = recOf(s.id).link || {spans: {}};
     const rowsH = a6List(it).map(([k, lab, vals]) => {
-      const on = k in c;
-      return `<div class="cue${on ? " on" : ""}"><label class="chk"><input type="checkbox" data-cue="${k}" ${on ? "checked" : ""}> ${esc(lab)}</label>
+      const on = k in c, ci = real.indexOf(k), sp = L.spans[k], lk = a.inl && k !== "feeling";
+      const chips = lk && Array.isArray(sp) ? sp.map(([p, q], j) => `<span class="lk" style="background:${LCOL[ci % LCOL.length]}">“${esc(a.why.slice(p, q))}” <button type="button" class="x" data-lkdel="${k}|${j}" title="remove">×</button></span>`).join(" ") : "";
+      return `<div class="cue${on ? " on" : ""}"><label class="chk">${on && lk ? `<span class="sw" style="background:${LCOL[ci % LCOL.length]}"></span>` : ""}<input type="checkbox" data-cue="${k}" ${on ? "checked" : ""}> ${esc(lab)}</label>
+        ${lk ? `<div class="opts sub"><button type="button" class="opt" data-lkadd="${k}">Link the selected words</button>${on ? `<button type="button" class="opt ${sp === "none" ? "on" : ""}" data-lknone="${k}">Not in my sentence</button>` : ""}</div>` : ""}
+        ${chips ? `<div class="lks">${chips}</div>` : ""}
         ${on && vals ? `<div class="opts sub">${vals.map(v => `<button type="button" class="opt ${c[k] === v[0] ? "on" : ""}" data-cuev="${k}|${v[0]}">${esc(v[1])}</button>`).join("")}</div>` : ""}
         ${on && k === "other" ? `<input type="text" class="numin" data-f="answer.other_text" value="${esc(a.other_text || "")}" placeholder="what was it?">` : ""}</div>`;
     }).join("");
     const lab = k => (a6List(it).find(x => x[0] === k) || [k, k])[1];
     cues = `<h3>3 · Which of these did you use? <span class="muted" style="font-weight:400">Tick every one that played a part</span></h3>
       ${it.task === "T6" ? `<p class="hint">Describe each change <b>from Image 1 to the last image, in the order shown</b>, even if you think the clip runs backwards.</p>` : ""}
+      ${a.inl ? `<p class="hint">For every cue you tick, link the words of your sentence that go with it (several pieces are fine, and the same words can go with more than one cue). If you used a cue but did not write it, press <b>Not in my sentence</b>.</p>` : ""}
       <div class="cues">${rowsH}</div>
       ${real.length > 1 ? `<h3>Which one mattered most?</h3><div class="opts">${real.map(k => `<button type="button" class="opt ${a.decisive === k ? "on" : ""}" data-dec="${k}">${esc(lab(k))}</button>`).join("")}</div>` : ""}`;
   }
@@ -455,15 +461,32 @@ function a6Click(t, s, it) {
   if (t.closest("[data-a6open]")) {
     const m = a6Missing(it, a).filter(x => !/^press/.test(x));
     if (m.length) { toast("First: " + m[0]); return true; }
-    a.cuesOpen = new Date().toISOString(); a.why = (a.why || "").trim(); a.cues = a.cues || {}; logEv("a6_cues_open", {id: s.id}); changed(s); return true;
+    a.cuesOpen = new Date().toISOString(); a.inl = APP_VERSION; a.why = (a.why || "").trim(); a.cues = a.cues || {}; logEv("a6_cues_open", {id: s.id}); changed(s); return true;
   }
   const cb = t.closest("[data-cue]");
   if (cb) {
     const k = cb.dataset.cue, c = a.cues || (a.cues = {}), vals = (a6List(it).find(x => x[0] === k) || [])[2];
-    if (k in c) { delete c[k]; if (a.decisive === k) delete a.decisive; } else c[k] = vals ? true : "yes";
+    if (k in c) { delete c[k]; if (a.decisive === k) delete a.decisive; const L = recOf(s.id).link; if (L) delete L.spans[k]; } else c[k] = vals ? true : "yes";
     // one real cue: it is the deciding one; two or more: the rater must choose (an automatic pick is never kept)
     const real = a6Real(a); if (real.length === 1) { a.decisive = real[0]; a.decAuto = true; } else if (!real.length || a.decAuto) { delete a.decisive; delete a.decAuto; }
     changed(s); return true;
+  }
+  if (a.inl) {
+    const add = t.closest("[data-lkadd]"), no = t.closest("[data-lknone]"), dl = t.closest("[data-lkdel]");
+    if (add || no || dl) {
+      const r = recOf(s.id), L = r.link || (r.link = {spans: {}});
+      if (add) {
+        if (!LSEL) { toast("First select some words in your sentence."); return true; }
+        const k = add.dataset.lkadd, c = a.cues || (a.cues = {});
+        if (!(k in c)) { const vals = (a6List(it).find(x => x[0] === k) || [])[2]; c[k] = vals ? true : "yes"; const real = a6Real(a); if (real.length === 1) { a.decisive = real[0]; a.decAuto = true; } else if (a.decAuto) { delete a.decisive; delete a.decAuto; } }
+        if (!Array.isArray(L.spans[k])) L.spans[k] = [];
+        if (!L.spans[k].some(([p, q]) => p === LSEL[0] && q === LSEL[1])) L.spans[k].push([LSEL[0], LSEL[1], a.why.slice(LSEL[0], LSEL[1])]);
+      } else if (no) { const k = no.dataset.lknone; L.spans[k] = L.spans[k] === "none" ? [] : "none"; }
+      else { const [k, j] = dl.dataset.lkdel.split("|"); if (Array.isArray(L.spans[k])) L.spans[k].splice(+j, 1); }
+      L.changes = (L.changes || 0) + 1; L.lastChange = new Date().toISOString(); L.inline = true;
+      LSEL = null; const sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges();
+      changed(s); return true;
+    }
   }
   const cv = t.closest("[data-cuev]"); if (cv) { const [k, v] = cv.dataset.cuev.split("|"); a.cues[k] = v; changed(s); return true; }
   const dc = t.closest("[data-dec]"); if (dc) { a.decisive = dc.dataset.dec; delete a.decAuto; changed(s); return true; }
@@ -611,9 +634,10 @@ function panelA2Feedback(s, it) {
    Answers, sentences and cues are not changed here; this only adds ans[id].link. ---- */
 const LCOL = ["#ffe08a", "#a9e2ff", "#c8f2b0", "#ffc4d6", "#e0ccff", "#ffd2a6"];
 let LSEL = null;
-const linkIds = () => ST.seq.filter(x => x.ph === "answer" && x.id).map(x => x.id).filter(id => { const a = (ST.ans[id] || {}).answer || {}; return a.cuesOpen && a6Real(a).length; });
+const linkIds = () => ST.seq.filter(x => x.ph === "answer" && x.id).map(x => x.id).filter(id => { const a = (ST.ans[id] || {}).answer || {}; return a.cuesOpen && !a.inl && a6Real(a).length; });
 function linkRec(id) { const r = recOf(id); return r.link || (r.link = {spans: {}}); }
-function linkMissing(id) { const a = ST.ans[id].answer, L = linkRec(id); return a6Real(a).filter(k => !(L.spans[k] === "none" || (Array.isArray(L.spans[k]) && L.spans[k].length))); }
+function spansMissing(a, L) { return a6Real(a).filter(k => !(L.spans[k] === "none" || (Array.isArray(L.spans[k]) && L.spans[k].length))); }
+function linkMissing(id) { return spansMissing(ST.ans[id].answer, linkRec(id)); }
 function linkStart() { const ids = linkIds(); if (!ids.length) { toast("Nothing to link: no cues were ticked."); return; } leave(); ST.screen = "link"; const i = ids.findIndex(id => linkMissing(id).length); ST.lpos = i >= 0 ? i : 0; logEv("link_start"); save(); show(); window.scrollTo(0, 0); }
 function sentHtml(txt, spans, keys) {
   const own = new Array(txt.length).fill(-1);
@@ -653,7 +677,7 @@ function linkPanel() {
 }
 function offIn(root, node, off) { let n = 0; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let x; while ((x = w.nextNode())) { if (x === node) return n + off; n += x.textContent.length; } return node === root ? (off ? root.textContent.length : 0) : null; }
 document.addEventListener("selectionchange", () => {
-  if (!ST || ST.screen !== "link") return; const root = $("#a6sent"), sel = window.getSelection(); if (!root || !sel || !sel.rangeCount) return;
+  if (!ST || D.study !== "a6") return; const root = $("#a6sent"), sel = window.getSelection(); if (!root || !sel || !sel.rangeCount) return;
   const r = sel.getRangeAt(0); if (r.collapsed || !root.contains(r.startContainer) || !root.contains(r.endContainer)) return;
   let s = offIn(root, r.startContainer, r.startOffset), e = offIn(root, r.endContainer, r.endOffset); if (s == null || e == null) return; if (s > e) [s, e] = [e, s];
   const txt = root.textContent; while (s < e && /\s/.test(txt[s])) s++; while (e > s && /\s/.test(txt[e - 1])) e--;
@@ -718,7 +742,7 @@ document.addEventListener("click", e => { const b = e.target.closest && e.target
 
 /* ---------------- navigation ---------------- */
 function leave() {
-  const s = STEP(); tick(); TIMER.rec = null; stopPlay(); hideAdd();
+  LSEL = null; const s = STEP(); tick(); TIMER.rec = null; stopPlay(); hideAdd();
   if (s && s.id) { const r = phRec(s.id, s.ph); r.complete = missing(s).length === 0; r.left = new Date().toISOString(); push("item", {id: s.id, ph: s.ph, rec: r}); }
 }
 function next() {
