@@ -1,10 +1,11 @@
 /* ChronoCell annotation app: A2 (explanation check), A2c (measurement check), A5 (label audit + human baseline),
-   A6 (what told you: the rater answers, says why in a sentence, then ticks the cues used; PROTOCOL_A6.md).
+   A6 (what told you: the rater answers, says why in a sentence, then ticks the cues used; PROTOCOL_A6.md),
+   A7 (check the claims: per extracted claim, does the text say it and is it true in the frames; PROTOCOL_A7.md).
    No dependencies, no build step; works from any static host or from a local folder. Answers are saved in the browser
    (localStorage) after every change, can be downloaded/loaded as a JSON backup, and are optionally POSTed to
    CC_CONFIG.SUBMIT_URL. Protocol: PROTOCOL.md. */
 "use strict";
-const APP_VERSION = "1.9.0";
+const APP_VERSION = "1.10.0";
 let EXPL_FULL = (() => { try { return localStorage.getItem("ccann:explfull") !== "0"; } catch (e) { return true; } })();
 const CFG = window.CC_CONFIG || {};
 const G = window.GUIDES || {};
@@ -33,7 +34,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { tic
 function logEv(type, extra) { ST.events.push(Object.assign({t: new Date().toISOString(), type}, extra || {})); if (ST.events.length > 5000) ST.events.shift(); }
 
 function buildSeq(rater) {
-  const two = D.study !== "a2" && D.study !== "a6";
+  const two = D.study !== "a2" && D.study !== "a6" && D.study !== "a7";
   const order = (D.block_order && D.block_order[rater]) || shuffle(Object.keys(D.blocks), rng(D.study + "|" + rater + "|blocks"));
   const seq = [];
   for (const b of order) {
@@ -46,6 +47,7 @@ function buildSeq(rater) {
 }
 function buildPractice() {
   const s = [];
+  if (D.study === "a7") { D.practice.forEach(p => s.push({ph: "answer", id: p.id, b: "all"})); return s; }   // no feedback: answers saved, not scored
   if (D.study === "a2" || D.study === "a6") { D.practice.forEach(p => { s.push({ph: "answer", id: p.id, b: p.task}); s.push({ph: "feedback", id: p.id, b: p.task}); }); return s; } D.practice.forEach(p => { s.push({ph: "answer", id: p.id, b: p.task}); s.push({ph: "check", id: p.id, b: p.task}); }); return s;
 }
 const inPractice = () => ST.screen === "practice";
@@ -80,6 +82,7 @@ function missing(step) {
     return out;
   }
   if (D.study === "a6") return a6Missing(it, r.answer || {});
+  if (D.study === "a7") return a7Missing(it, r.answer || {});
   if (step.ph === "answer") {
     if (it.kind === "pick2" ? !(Array.isArray(a.v) && a.v.length === 2) : a.v == null) out.push(it.kind === "pick2" ? "pick two numbers" : "pick an answer");
     if (/^a5/.test(D.study) && !a.conf) out.push("say how sure you are");
@@ -294,7 +297,7 @@ function showItem(s) {
   if (!rec.first) { rec.first = new Date().toISOString(); }
   let extra = null, rev = null;
   if (s.ph === "check" && it.reveal) { rev = decode(it.reveal, it.id); if (rev.after) extra = rev.after.map((src, j) => ({src, label: `+${j + 1} after`, after: true})); }
-  APP().innerHTML = `<div class="item${D.study === "a2" ? " wide" : ""}"><div class="card viewer" id="viewer"></div><div class="card panel" id="panel"></div></div>`;
+  APP().innerHTML = `<div class="item${D.study === "a2" || D.study === "a7" ? " wide" : ""}"><div class="card viewer" id="viewer"></div><div class="card panel" id="panel"></div></div>`;
   mountViewer($("#viewer"), framesOf(it, extra));
   renderPanel();
 }
@@ -307,6 +310,7 @@ function renderPanel() {
   let body = "";
   if (D.study === "a2") body = s.ph === "feedback" ? panelA2Feedback(s, it) : panelA2(s, it);
   else if (D.study === "a6") body = s.ph === "feedback" ? panelA6Feedback(s, it) : panelA6(s, it);
+  else if (D.study === "a7") body = panelA7(s, it);
   else if (s.ph === "answer") body = panelAnswer(s, it);
   else body = panelCheck(s, it);
   const miss = missing(s), locked = lockedAnswer(s);
@@ -314,6 +318,7 @@ function renderPanel() {
     <span class="need">${miss.length && !locked ? "To go on: " + esc(miss[0]) : ""}</span><button class="primary" type="button" data-nav="next" ${miss.length && !locked ? "disabled" : ""}>Next → <span style="opacity:.7;font-weight:400">(Enter)</span></button></div>`;
   p.innerHTML = crumb + body + nav;
   p.scrollTop = sc; const ex2 = $(".expl", p); if (ex2) ex2.scrollTop = exs;
+  if (D.study === "a7") a7Scroll();
 }
 function changed(s, field) {
   const r = phRec(s.id, s.ph); r.changes = (r.changes || 0) + 1; r.lastChange = new Date().toISOString();
@@ -504,6 +509,79 @@ function a6Click(t, s, it) {
   }
   const cv = t.closest("[data-cuev]"); if (cv) { const [k, v] = cv.dataset.cuev.split("|"); a.cues[k] = v; changed(s); return true; }
   const dc = t.closest("[data-dec]"); if (dc) { a.decisive = dc.dataset.dec; delete a.decAuto; changed(s); return true; }
+  return false;
+}
+
+
+/* ---- A7 (1.10.0): check the claims. Per claim: (a) does the text say this, (b) is it true in the frames; per item: is a
+   checkable claim missing. Claims come with the item (extracted by the pipeline, restated in plain words); no feedback,
+   no truth, not even in the practice. Answers: ans[id].answer = {claims: {"1": {said, truth}, ...}, missed, missed_note, note}. ---- */
+const A7_SAID = [["yes", "Yes"], ["no", "No"], ["opposite", "Says the opposite direction"]];
+const A7_TRUE = [["true", "True"], ["false", "False"], ["unsure", "Can't tell"]];
+let A7_FULL = (() => { try { return localStorage.getItem("ccann:a7full") === "1"; } catch (e) { return false; } })();
+let A7F = {id: null, n: 1}, A7SC = null;   // focused claim (view only, not saved); pending scroll: "box" or "any"
+function a7Missing(it, a) {
+  const out = [], c = a.claims || {};
+  it.claims.forEach(x => { const r = c[x.n] || {}; if (!r.said) out.push(`claim ${x.n}: does the text say this?`); if (!r.truth) out.push(`claim ${x.n}: is it true in these frames?`); });
+  if (!a.missed) out.push("answer the last question (is another claim missing?)");
+  return out;
+}
+function a7Focus(s, it) { if (A7F.id !== s.id) { A7F = {id: s.id, n: it.claims[0].n}; A7SC = "box"; } return A7F.n; }
+function a7Html(it, f) {
+  const T = it.rationale, C = it.claims, cut = new Set([0, T.length]);
+  C.forEach(c => { cut.add(c.s); cut.add(c.e); });
+  const pts = [...cut].sort((x, y) => x - y); let h = "";
+  for (let k = 0; k < pts.length - 1; k++) {
+    const a = pts[k], b = pts[k + 1], seg = esc(T.slice(a, b)), cov = C.filter(c => c.s <= a && c.e >= b);
+    if (!cov.length) h += seg;
+    else { const on = cov.some(c => c.n === f); h += `<mark class="a7m${on ? " on" : ""}${cov.length > 1 ? " multi" : ""}" data-a7c="${on ? f : cov[0].n}">${seg}</mark>`; }
+    const ends = C.filter(c => c.e === b);
+    if (ends.length) h += `<sup class="a7n${ends.some(c => c.n === f) ? " on" : ""}">${ends.map(c => c.n).join(",")}</sup>`;
+  }
+  return h;
+}
+function panelA7(s, it) {
+  const a = phRec(s.id, "answer"), c = a.claims || {}, f = a7Focus(s, it), T = it.rationale;
+  const btn = (n, k, o) => `<button type="button" class="opt${(c[n] || {})[k] === o[0] ? " on" : ""}" data-a7a="${n}|${k}|${o[0]}">${esc(o[1])}</button>`;
+  const quote = x => { const q = T.slice(x.s, x.e); return q.length > 260 ? q.slice(0, 250) + " …" : q; };
+  const cards = it.claims.map(x => { const r = c[x.n] || {}, ok = r.said && r.truth;
+    return `<div class="a7c${x.n === f ? " focus" : ""}${ok ? " ok" : ""}" data-a7f="${x.n}">
+      <div class="a7h"><span class="n">${x.n}</span><span><b>Claim ${x.n}:</b> ${esc(x.text)}.</span></div>
+      <div class="hint a7quote">Highlighted ${x.n} in the text: “${esc(quote(x))}”</div>
+      <div class="a7q"><span class="ql">(a) Does the text say this?</span><span class="opts">${A7_SAID.map(o => btn(x.n, "said", o)).join("")}</span></div>
+      <div class="a7q"><span class="ql">(b) Is it true in these frames?</span><span class="opts">${A7_TRUE.map(o => btn(x.n, "truth", o)).join("")}</span></div></div>`; }).join("");
+  const mb = o => `<button type="button" class="opt${a.missed === o[0] ? " on" : ""}" data-a7m="${o[0]}">${o[1]}</button>`;
+  return `${inPractice() ? `<div class="reveal"><b>Practice</b> — your answers are saved but not scored. No right answers are shown, here or in the study.</div>` : ""}
+    ${it.intro ? `<p class="intro">${esc(it.intro)}</p>` : ""}<p class="q" style="font-weight:500;font-size:14px">${esc(it.question)}</p>
+    <div class="exhead"><h3>The model's text <span style="text-transform:none;letter-spacing:0">(claims highlighted and numbered; click one to pick it)</span></h3><button type="button" class="secondary exbtn" data-a7full>${A7_FULL ? "Smaller box" : "Show the whole text"}</button></div>
+    <div class="expl a7text${A7_FULL ? " full" : ""}" id="a7text">${a7Html(it, f)}</div>
+    <h3>Claims · ${it.claims.length} · read every change from Image 1 to the last image, as shown</h3><div class="a7cs">${cards}</div>
+    <h3>Anything missing?</h3><p style="margin:0">Does the text make another checkable claim about cell <b>number, size, length, division, death</b> or <b>no change</b> that is not listed above?</p>
+    <div class="opts">${mb(["yes", "Yes"])}${mb(["no", "No"])}</div>
+    <label style="font-size:13px;color:var(--muted)">${a.missed === "yes" ? "Which one? Quote a few words (optional)" : "Note (optional)"}<input type="text" data-f="answer.missed_note" value="${esc(a.missed_note || "")}"></label>
+    <label style="font-size:13px;color:var(--muted)">Comment (optional)<textarea data-f="answer.note">${esc(a.note || "")}</textarea></label>`;
+}
+function a7Scroll() {
+  if (!A7SC) return; const how = A7SC; A7SC = null;
+  const box = $("#a7text"), m = box && $("mark.on", box); if (!m) return;
+  if (!A7_FULL) box.scrollTop = Math.max(0, m.offsetTop - 40);
+  else if (how === "any") m.scrollIntoView({block: "center"});
+}
+function a7Click(t, s, it) {
+  const a = phRec(s.id, "answer");
+  const b = t.closest("[data-a7a]");
+  if (b) {
+    const [n, k, v] = b.dataset.a7a.split("|"), c = a.claims || (a.claims = {}), r = c[n] || (c[n] = {});
+    r[k] = v; A7F = {id: s.id, n: +n};
+    if (r.said && r.truth) { const nx = it.claims.find(x => !((c[x.n] || {}).said && (c[x.n] || {}).truth)); if (nx) { A7F.n = nx.n; A7SC = "box"; } }
+    changed(s); return true;
+  }
+  const m = t.closest("[data-a7m]"); if (m) { a.missed = m.dataset.a7m; changed(s); return true; }
+  if (t.closest("[data-a7full]")) { A7_FULL = !A7_FULL; try { localStorage.setItem("ccann:a7full", A7_FULL ? "1" : "0"); } catch (e) {} logEv("a7_full", {on: A7_FULL}); A7SC = "any"; renderPanel(); return true; }
+  const mk = t.closest("mark[data-a7c]");
+  if (mk) { A7F = {id: s.id, n: +mk.dataset.a7c}; renderPanel(); const cd = $(`.a7c[data-a7f="${A7F.n}"]`); if (cd) cd.scrollIntoView({block: "nearest"}); return true; }
+  const cd = t.closest(".a7c[data-a7f]");
+  if (cd && !t.closest("button")) { A7F = {id: s.id, n: +cd.dataset.a7f}; A7SC = "any"; renderPanel(); return true; }
   return false;
 }
 
@@ -726,6 +804,7 @@ document.addEventListener("click", e => {
   if (t.closest("[data-explfull]")) { EXPL_FULL = !EXPL_FULL; try { localStorage.setItem("ccann:explfull", EXPL_FULL ? "1" : "0"); } catch (e) {} logEv("expl_full", {on: EXPL_FULL}); return renderPanel(); }
   const s = STEP(); if (!s || !s.id) return; const it = ITEM[s.id];
   if (D.study === "a6" && a6Click(t, s, it)) return;
+  if (D.study === "a7" && a7Click(t, s, it)) return;
   const an = t.closest("[data-ans]"); if (an) return setAnswer(s, it, an.dataset.ans);
   const cf = t.closest("[data-conf]"); if (cf) { if (lockedAnswer(s)) return; phRec(s.id, "answer").conf = cf.dataset.conf; return changed(s); }
   const ok = t.closest("[data-ok]"); if (ok) { phRec(s.id, "check").ok = ok.dataset.ok; changed(s); if (ok.dataset.ok === "no") { const ta = $("[data-f='check.reason']"); if (ta) ta.focus(); } return; }
@@ -805,6 +884,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (D.study === "a6" && s.ph === "feedback") return;
+  if (D.study === "a7") return;   // A7: no answer shortcuts (several questions per item)
   if (s.ph === "check") { const m = {y: "yes", n: "no", c: "unsure"}[k.toLowerCase()]; if (m) { phRec(s.id, "check").ok = m; changed(s); if (m === "no") { const ta = $("[data-f='check.reason']"); if (ta) setTimeout(() => ta.focus(), 0); } } return; }
   if (/^a[56]/.test(D.study) && s.ph === "answer" && {s: 1, f: 1, g: 1}[k.toLowerCase()] && !lockedAnswer(s)) { phRec(s.id, "answer").conf = {s: "sure", f: "fair", g: "guess"}[k.toLowerCase()]; return changed(s); }
   if (/^[0-9]$/.test(k)) {

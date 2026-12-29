@@ -166,3 +166,21 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px}
 .lks { margin: 4px 0 2px 24px; display: flex; flex-wrap: wrap; gap: 4px; }
 .lk { border-radius: 4px; padding: 1px 6px; font-size: 13px; }
 .lk .x { border: 0; background: none; cursor: pointer; padding: 0 2px; }
+/* A7 check the claims (1.10.0) */
+.a7text{position:relative}
+.a7text mark.a7m{background:#fff0a8;cursor:pointer;border-radius:2px;padding:0}
+.a7text mark.a7m.multi{background:#ffe066}
+.a7text mark.a7m.on{background:#a9d4ff;outline:1px solid var(--acc)}
+.a7text mark.a7m::after{content:none}
+.a7text sup.a7n{font-size:10px;font-weight:700;color:var(--muted);margin:0 1px}
+.a7text sup.a7n.on{color:var(--acc)}
+.a7cs{display:flex;flex-direction:column;gap:8px}
+.a7c{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.a7c.focus{outline:2px solid var(--acc)}
+.a7c.ok{border-color:var(--ok)}
+.a7c .a7h{display:flex;gap:8px;font-size:15px}
+.a7c .a7h .n{font-weight:700;color:var(--muted);min-width:16px}
+.a7c .a7quote{margin-left:24px}
+.a7c .a7q{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-left:24px}
+.a7c .a7q .ql{font-size:13.5px;min-width:205px}
+.a7c .a7q .opt{padding:5px 10px;font-size:13.5px}

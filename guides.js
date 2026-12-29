@@ -101,3 +101,21 @@ window.GUIDES.blocks.a6 = {
   T6: `<h2>Arrow of time</h2><p>Each item shows frames from a microscopy video, either in their true order or reversed (about half of each). Decide which, then write why.</p>`,
   T3: `<h2>Find the daughters</h2><p>A numbered cell in Image 1 divides before Image 2. Pick its two daughters in Image 2, then write why.</p>`
 };
+
+// A7 (29 Dec 2026, PROTOCOL_A7.md). No feedback and no truth anywhere, practice included.
+window.GUIDES.a7 = `
+<h2>Check the claims (A7)</h2>
+<p>You will read 80 explanations that AI models wrote about short microscopy clips, and check the <b>claims</b> a program found in them. <b>Work alone</b>, and do not look anything up.</p>
+<h3>Each item</h3>
+<p>Left: the frames the model saw, in the same order. Right: its text. A claim is a statement about what happens in the images: the number of cells goes up, single cells get longer, a cell splits into two, a cell dies, nothing changes. Each claim is highlighted and numbered in the text, and restated in plain words below. For each claim:</p>
+<ol>
+<li><b>Does the text say this?</b> Yes, No, or <b>Says the opposite direction</b> (the text says the reverse change).</li>
+<li><b>Is it true in these frames?</b> Judge the restated claim from the images. <b>Can't tell</b> is fine when the frames do not show it clearly.</li>
+</ol>
+<p>Then one question: does the text make another checkable claim about cell number, size, length, division, death or no change that is not listed?</p>
+<p><b>Image order:</b> read every claim from <b>Image 1 to the last image, as shown</b>. Texts that call the last image the earliest ("from Image 6 back to Image 1 the cells grow") mean the reverse in image order (the cells shrink from Image 1 to Image 6). A cell that splits does not count as getting shorter.</p>
+<p>Do <b>not</b> judge whether the model's final answer (forward or reversed) is right; it is not shown. Long texts: read around each highlighted claim and skim the rest.</p>
+<p>Two practice items come first: answers are saved but not scored, and no right answers are shown, there or in the study. About 1.5 to 2 minutes per item, 2 to 2.5 hours in all; you can stop and come back at any time.</p>`;
+window.GUIDES.blocks.a7 = {
+  all: `<h2>Check the claims</h2><p>For every numbered claim: does the text say it, and is it true in the frames (read from Image 1 to the last image)? Then: is a checkable claim missing?</p>`
+};
